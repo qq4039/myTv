@@ -1,0 +1,53 @@
+name: 每日更新 myTv 直播源
+
+on:
+  schedule:
+    # UTC 02:00 = 北京时间 10:00
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 拉取、合并、去重
+        run: python scripts/merge_sources.py
+
+      - name: 提交生成文件到仓库
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mytv.m3u8 mytv.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: 更新直播源 $(date -u +%Y-%m-%d)"
+            git push
+          else
+            echo "生成文件无变化，跳过提交。"
+          fi
+
+      - name: 上传至服务器
+        env:
+          UPLOAD_URL: ${{ secrets.url }}
+          UPLOAD_TOKEN: ${{ secrets.UPLOAD_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$UPLOAD_URL"   # 接口地址存在仓库 Secret 中，不在代码里明文
+          test -n "$UPLOAD_TOKEN" # 上传令牌存在仓库 Secret 中，不在代码里明文
+          for file in mytv.m3u8 mytv.txt; do
+            curl -fsS --retry 3 --retry-delay 5 -X POST \
+              -H "X-Upload-Token: ${UPLOAD_TOKEN}" \
+              -F "file=@${file}" \
+              "${UPLOAD_URL}"
+            echo "已上传 ${file}"
+          done
