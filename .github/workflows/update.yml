@@ -3,7 +3,7 @@ name: 每日更新 myTv 直播源
 on:
   schedule:
     # UTC 02:00 = 北京时间 10:00
-    - cron: '0 2 * * *'
+    - cron: '0 14 * * *'
   workflow_dispatch:
 
 permissions:
